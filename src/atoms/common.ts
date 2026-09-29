@@ -249,8 +249,11 @@ export const orderedNewValSelector = selectorFamily({
       let k = get(s.getAtomForProperty(propertyPath))
       if (Array.isArray(k)) {
         if (!k.length) continue
-        k = Number(k[0].value)
-      } else k = Number(k)
+        k = k[0].value
+      }
+      // empty values (ex: volume just created) must not count as 0
+      if (k === "" || k === null || k === undefined) continue
+      k = Number(k)
       //debug("k:",k)
       if (isNaN(k)) continue
       if (best === null) best = k

@@ -59,7 +59,7 @@ import { entitiesAtom, Entity, EditedEntityState } from "../../../containers/Ent
 
 import { fromWylie } from "jsewts"
 import MDEditor, { commands } from "@uiw/react-md-editor"
-import TradOrSimp  from "traditional-or-simplified"
+import TradOrSimp from "traditional-or-simplified"
 
 //import edtf, { parse } from "edtf/dist/../index.js" // finally got it to work!! not in prod...
 import edtf, { parse } from "edtf" // see https://github.com/inukshuk/edtf.js/issues/36#issuecomment-1073778277
@@ -197,7 +197,6 @@ const generateDefault = async (
   idToken: string | null,
   val = ""
 ): Value | Value[] => {
-  
   //debug("genD:", property, parent)
 
   switch (property.objectType) {
@@ -308,7 +307,9 @@ const ValueList: FC<{
       //order: "desc" // default is "asc"
     })
   )
-  if (newVal != "") {
+  // no sibling has a value yet (ex: first volume), start from minInclusive (fixes #62)
+  if (newVal === "" && withOrder.length && property.minInclusive !== null) newVal = "" + property.minInclusive
+  else if (newVal != "") {
     if (property.minInclusive && newVal < property.minInclusive) newVal = property.minInclusive
     if (property.maxInclusive && newVal > property.maxInclusive) newVal = property.maxInclusive
   }
@@ -594,7 +595,14 @@ const ValueList: FC<{
             canDel={canDel && val != noneSelected}
             editable={editable}
             create={
-              <Create subject={subject} property={property} embedded={embedded} newVal={newVal} shape={shape} disable={!canAdd}/>
+              <Create
+                subject={subject}
+                property={property}
+                embedded={embedded}
+                newVal={newVal}
+                shape={shape}
+                disable={!canAdd}
+              />
             }
             updateEntityState={updateEntityState}
           />
@@ -738,12 +746,12 @@ const Create: FC<{
       //order: "desc" // default is "asc"
     })
   )
-  
+
   //debug("create:",shape,nextVal,newVal,property.qname,property) //,subject.getAtomForProperty(property.path.sparqlString))
-  
-  let sortProp = property.targetShape?.properties.filter((p) => { 
+
+  let sortProp = property.targetShape?.properties.filter((p) => {
     //debug("p?",p.qname,p.path)
-    return p.path.sparqlString === property.sortOnProperty?.value 
+    return p.path.sparqlString === property.sortOnProperty?.value
   })
   if (sortProp?.length) sortProp = sortProp[0]
   if (sortProp?.minInclusive != null && nextVal < sortProp.minInclusive) nextVal = sortProp.minInclusive
@@ -770,20 +778,23 @@ const Create: FC<{
         if (reservedId) reservedId = reservedId.split(/[ \n]+/).map((id) => "bdr:" + id)
         else throw "error reserving ids"
 
-        let instType = "Image" ;
-        if(property.targetShape?.qname === "bds:EtextVolumeShape") instType = "Etext" ;
+        let instType = "Image"
+        if (property.targetShape?.qname === "bds:EtextVolumeShape") instType = "Etext"
 
         if (str.match(/bdo:instanceHasVolume/))
           str = str.replace(/(bdo:instanceHasVolume([\n\r]|[^;.])+)([;.])/m, "$1," + reservedId.join(",") + "$3")
         else
-          str = str.replace(new RegExp("(a bdo:"+instType+"Instance)([;.])","m"), "$1; bdo:instanceHasVolume " + reservedId.join(",") + " $2")
+          str = str.replace(
+            new RegExp("(a bdo:" + instType + "Instance)([;.])", "m"),
+            "$1; bdo:instanceHasVolume " + reservedId.join(",") + " $2"
+          )
         str = str.replace(
           new RegExp("(" + subject.qname + "[\n\r +]*a )"),
           reservedId
-            .map((id) => 
-              instType === "Image" 
-              ? id + " a bdo:ImageGroup ; bdo:volumeNumber " + nextVal++ + " ; bdo:volumePagesTbrcIntro 0 ."
-              : id + " a bdo:EtextVolume ; bdo:volumeNumber " + nextVal++ + " ."
+            .map((id) =>
+              instType === "Image"
+                ? id + " a bdo:ImageGroup ; bdo:volumeNumber " + nextVal++ + " ; bdo:volumePagesTbrcIntro 0 ."
+                : id + " a bdo:EtextVolume ; bdo:volumeNumber " + nextVal++ + " ."
             )
             .join("\n") + "\n$1"
         )
@@ -1010,41 +1021,42 @@ const EditLangString: FC<{
     if (newPrefLabels.length) setPrefLabels(newPrefLabels)
   }
 
-  const detectInputLanguage = useCallback((val:string) => {
+  const detectInputLanguage = useCallback(
+    (val: string) => {
+      const nativeranges = [
+        { range: [0x0900, 0x097f], lt: "sa-deva" },
+        { range: [0x0f00, 0x0fff], lt: "bo" },
+        { range: [0x1780, 0x17ff], lt: "km" },
+        { range: [0x19e0, 0x19ff], lt: "km" }, // https://en.wikipedia.org/wiki/Khmer_Symbols
+        { range: [0x2e80, 0x2eff], lt: "zh-hani" },
+        { range: [0x3000, 0x303f], lt: "zh-hani" },
+        { range: [0x3200, 0x9fff], lt: "zh-hani" },
+        { range: [0xf900, 0xfaff], lt: "zh-hani" },
+        { range: [0x20000, 0x2ceaf], lt: "zh-hani" },
+      ]
 
-    const nativeranges = [
-      { "range": [0x0900, 0x097F], "lt": "sa-deva" },
-      { "range": [0x0F00, 0x0FFF], "lt": "bo" },
-      { "range": [0x1780, 0x17FF], "lt": "km" },
-      { "range": [0x19E0, 0x19FF], "lt": "km" },  // https://en.wikipedia.org/wiki/Khmer_Symbols      
-      { "range": [0x2E80, 0x2EFF], "lt": "zh-hani" },
-      { "range": [0x3000, 0x303F], "lt": "zh-hani" },
-      { "range": [0x3200, 0x9FFF], "lt": "zh-hani" },
-      { "range": [0xF900, 0xFAFF], "lt": "zh-hani" },
-      { "range": [0x20000, 0x2CEAF], "lt": "zh-hani" },
-    ];
-
-    let lang = ""
-	  for(let i = 0 ; i < val.length && !lang; i++) {
-      const cp = val.codePointAt(i);
-      for (const nl of nativeranges) {
-        if (cp >= nl['range'][0] && cp <= nl['range'][1]) {
-          lang = nl['lt'];
-          break;          
+      let lang = ""
+      for (let i = 0; i < val.length && !lang; i++) {
+        const cp = val.codePointAt(i)
+        for (const nl of nativeranges) {
+          if (cp >= nl["range"][0] && cp <= nl["range"][1]) {
+            lang = nl["lt"]
+            break
+          }
         }
       }
-    }
-    if(lang) {
-      // handle chinese using https://github.com/nickdrewe/traditional-or-simplified
-      if(lang === "zh-hani") {
-        if(TradOrSimp.isSimplified(val)) lang = "zh-hans" 
-        else if(TradOrSimp.isTraditional(val)) lang = "zh-hant"
+      if (lang) {
+        // handle chinese using https://github.com/nickdrewe/traditional-or-simplified
+        if (lang === "zh-hani") {
+          if (TradOrSimp.isSimplified(val)) lang = "zh-hans"
+          else if (TradOrSimp.isTraditional(val)) lang = "zh-hant"
+        }
+        return lang
       }
-      return lang
-    }
-    return ""
-
-  }, [lit, onChange])
+      return ""
+    },
+    [lit, onChange]
+  )
 
   return (
     <div
@@ -1082,7 +1094,7 @@ const EditLangString: FC<{
               const newError = getLangStringError(lit.value)
               if (newError && error != newError) setError(newError)
               else updateEntityState(newError ? EditedEntityState.Error : EditedEntityState.Saved, lit.id)
-              if(!lang || lang === lit.language) onChange(lit.copyWithUpdatedValue(e.target.value))
+              if (!lang || lang === lit.language) onChange(lit.copyWithUpdatedValue(e.target.value))
               else onChange(lit.copyWithUpdatedValueAndLanguage(e.target.value, lang))
             }}
             {...(error ? errorData : {})}
@@ -1154,9 +1166,9 @@ const EditLangString: FC<{
             value={lit.value}
             preview="edit"
             onChange={(e) => {
-              if (e) { 
+              if (e) {
                 const lang = detectInputLanguage(e)
-                if(!lang || lang === lit.language) onChange(lit.copyWithUpdatedValue(e))
+                if (!lang || lang === lit.language) onChange(lit.copyWithUpdatedValue(e))
                 else onChange(lit.copyWithUpdatedValueAndLanguage(e, lang))
               }
             }}
@@ -1783,7 +1795,7 @@ const LiteralComponent: FC<{
     )
   }
 
-  if(property.minCount === 1 && property.maxCount === 1) classN += " fixedCount"
+  if (property.minCount === 1 && property.maxCount === 1) classN += " fixedCount"
 
   return (
     <div className={classN} style={{ display: "flex", alignItems: "flex-end" /*, width: "100%"*/ }}>
@@ -1792,7 +1804,7 @@ const LiteralComponent: FC<{
         <button
           className="btn btn-link ml-2 px-0 py-0 close-facet-btn"
           onClick={deleteItem}
-          {...!canDel || !lit.value && index===0 && list.length===1 ? { disabled: true } : {}}
+          {...(!canDel || !lit.value && index === 0 && list.length === 1 ? { disabled: true } : {})}
         >
           <RemoveIcon className="my-0 close-facet-btn" />
         </button>
@@ -2148,12 +2160,16 @@ const SelectComponent: FC<{
       if (!inOtherEntity)
         updateEntityState(EditedEntityState.Saved, property.path.sparqlString + "_" + selectIdx, false, !inOtherEntity)
     }
-  }, [])  
+  }, [])
 
   return (
     (possibleValues.length > 1 || error) && (
-      <div className={"resSelect withPossibleValues" + (property.minCount === 1 && property.maxCount === 1 ? " fixedCount":"")} 
-          style={{ display: "inline-flex", alignItems: "flex-end" }}>
+      <div
+        className={
+          "resSelect withPossibleValues" + (property.minCount === 1 && property.maxCount === 1 ? " fixedCount" : "")
+        }
+        style={{ display: "inline-flex", alignItems: "flex-end" }}
+      >
         <TextField
           select
           className={"selector mr-2"}
@@ -2222,8 +2238,12 @@ const SelectComponent: FC<{
             </MenuItem>
           )}
         </TextField>
-        <div className="hoverPart">          
-          <button className="btn btn-link mx-0 px-0 py-0" onClick={deleteItem} disabled={!canDel || val.id === "tmp:none"}>
+        <div className="hoverPart">
+          <button
+            className="btn btn-link mx-0 px-0 py-0"
+            onClick={deleteItem}
+            disabled={!canDel || val.id === "tmp:none"}
+          >
             <RemoveIcon />
           </button>
           {create}
