@@ -37,7 +37,7 @@ import {
 import { entitiesAtom, EditedEntityState } from "../../containers/EntitySelectorContainer"
 import * as ns from "../../helpers/rdf/ns"
 import { langs } from "../../helpers/lang"
-import { debugStore, setUserLocalEntities, putTtl } from "../../helpers/rdf/io"
+import { debugStore, setUserLocalEntities, putTtl, getFreshIdToken, sessionExpiredCode } from "../../helpers/rdf/io"
 import { history, errors } from "../../helpers/rdf/types"
 import config from "../../config"
 import { ErrorIcon, InfoIcon } from "../../routes/layout/icons"
@@ -256,8 +256,16 @@ function BottomBar(props: AppProps) {
             responseType: "blob",
             timeout: 4000,
             baseURL: config.API_BASEURL,
-            url: "/"+(isIInstance?"scan":"etext")+"request?IDPrefix=" + RIDprefix + "&"+(isIInstance?"i":"e")+"instance=" + entityQname 
-              + (onlyNSync ? "&onlynonsync=true" : ""),
+            url:
+              "/" +
+              (isIInstance ? "scan" : "etext") +
+              "request?IDPrefix=" +
+              RIDprefix +
+              "&" +
+              (isIInstance ? "i" : "e") +
+              "instance=" +
+              entityQname +
+              (onlyNSync ? "&onlynonsync=true" : ""),
             //url: "resource-nc/user/me", // to test file download
             headers: {
               Authorization: `Bearer ${idToken}`,
@@ -358,11 +366,11 @@ function BottomBar(props: AppProps) {
         setSpinner(true)
         let loadRes
         if (!demo) {
-          const idTokenF = await auth0.getIdTokenClaims()
+          const idTokenF = await getFreshIdToken(auth0)
           loadRes = await putTtl(
             url,
             store,
-            idTokenF?.__raw,
+            idTokenF,
             entities[entity]?.alreadySaved ? "POST" : "PUT",
             '"' + message + '"@' + lang,
             entities[entity]?.alreadySaved,
@@ -391,6 +399,9 @@ function BottomBar(props: AppProps) {
               {i18n.t("error.lost")}
             </>
           )
+        } else if (error.code === sessionExpiredCode) {
+          setErrorCode(error.code)
+          setError(error.message)
         } else {
           setError(error.code ? error.code : error.message ? error.message : error)
           setCurl(curl.copy)
@@ -522,6 +533,18 @@ function BottomBar(props: AppProps) {
                           {errorCode === wrongEtagCode && (
                             <Button className="btn-blanc" onClick={handleReload}>
                               {i18n.t("general.reload")}
+                            </Button>
+                          )}
+                          {errorCode === sessionExpiredCode && (
+                            <Button
+                              className="btn-blanc"
+                              onClick={() =>
+                                auth0.loginWithRedirect({
+                                  appState: { returnTo: window.location.pathname + window.location.search },
+                                })
+                              }
+                            >
+                              {i18n.t("general.login")}
                             </Button>
                           )}
                           {curl && (

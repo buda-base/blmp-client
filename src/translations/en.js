@@ -60,6 +60,7 @@ const enTranslations = {
     newer: "There is a new version of this record in the database.",
     lost: "Please reload the record, apply your changes again and save.",
     url: "URL must begin with http:// or https://",
+    session: "Session expired, please reload and login again (your changes are kept locally).",
   },
   general: {
     add_another: "Add {{val}}",
@@ -72,6 +73,7 @@ const enTranslations = {
     import: "Import labels",
     preview: "View on BUDA",
     reload: "reload the record",
+    login: "login again",
   },
   outline: {
     dlCSV: "Download CSV",

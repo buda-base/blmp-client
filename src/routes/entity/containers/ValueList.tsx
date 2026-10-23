@@ -12,7 +12,7 @@ import {
   history,
   noneSelected,
 } from "../../../helpers/rdf/types"
-import { debugStore, putTtl } from "../../../helpers/rdf/io"
+import { debugStore, putTtl, getFreshIdToken } from "../../../helpers/rdf/io"
 import * as shapes from "../../../helpers/rdf/shapes"
 import { PropertyShape } from "../../../helpers/rdf/shapes"
 import * as ns from "../../../helpers/rdf/ns"
@@ -735,7 +735,7 @@ const Create: FC<{
   const [edit, setEdit] = useRecoilState(uiEditState)
   const [idToken, setIdToken] = useState(localStorage.getItem("BLMPidToken"))
   const [RIDprefix, setRIDprefix] = useRecoilState(RIDprefixState)
-  const { getIdTokenClaims } = useAuth0()
+  const { getIdTokenClaims, getAccessTokenSilently } = useAuth0()
   const [reloadEntity, setReloadEntity] = useRecoilState(reloadEntityState)
   const [demo, setDemo] = useRecoilState(demoAtom)
 
@@ -809,11 +809,11 @@ const Create: FC<{
           let alreadySaved = false
           let loadRes
           if (!demo) {
-            const idTokenF = await getIdTokenClaims()
+            const idTokenF = await getFreshIdToken({ getAccessTokenSilently, getIdTokenClaims })
             loadRes = await putTtl(
               url,
               store,
-              idTokenF?.__raw,
+              idTokenF,
               entities[entity]?.alreadySaved ? "POST" : "PUT",
               '"batch add volumes"@en',
               entities[entity]?.alreadySaved

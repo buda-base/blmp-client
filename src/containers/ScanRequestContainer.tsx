@@ -3,13 +3,14 @@ import { TextField, Button, CircularProgress, Checkbox, FormGroup, FormControlLa
 import { useRecoilState } from "recoil"
 import { useAuth0 } from "@auth0/auth0-react"
 import axios from "axios"
-import ErrorIcon from '@material-ui/icons/Error'
+import ErrorIcon from "@material-ui/icons/Error"
 
 import * as ns from "../helpers/rdf/ns"
 import { RIDprefixState } from "../atoms/common"
 import { entitiesAtom } from "./EntitySelectorContainer"
 import { LangSelect } from "../routes/entity/containers/ValueList"
 import config from "../config"
+import { getFreshIdToken } from "../helpers/rdf/io"
 
 const debug = require("debug")("bdrc:NavBar")
 
@@ -21,7 +22,7 @@ function ScanRequestContainer(props) {
   const [nbVol, setNbVol] = useState(1)
   const [scanInfo, setScanInfo] = useState("")
   const [scanInfoLang, setScanInfoLang] = useState("en")
-  const [errors, setErrors] = useState({ from: {}, repro: {}, io:false })
+  const [errors, setErrors] = useState({ from: {}, repro: {}, io: false })
   const [spinner, setSpinner] = useState(false)
   const [message, setMessage] = useState(false)
   const [onlyNSync, setOnlyNSync] = useState(false)
@@ -29,7 +30,7 @@ function ScanRequestContainer(props) {
 
   const { isEtext } = props
 
-  const { isAuthenticated, getIdTokenClaims } = useAuth0()
+  const { isAuthenticated, getIdTokenClaims, getAccessTokenSilently } = useAuth0()
   const [idToken, setIdToken] = useState("")
 
   useEffect(() => {
@@ -40,22 +41,39 @@ function ScanRequestContainer(props) {
     if (isAuthenticated) checkSession()
   }, [isAuthenticated])
 
-  const checkFormat = (id, str, prefix = isEtext?"ie":"w") => {
-    const expr = new RegExp("^"+prefix+"(\\d|eap)[^ ]*$","i")
+  const checkFormat = (id, str, prefix = isEtext ? "ie" : "w") => {
+    const expr = new RegExp("^" + prefix + "(\\d|eap)[^ ]*$", "i")
     if (!str || str.match(expr)) setErrors({ ...errors, io: false, [id]: {} })
-    else setErrors({ ...errors, io: false, [id]: { error: true, 
-      helperText: <><ErrorIcon style={{ fontSize: "20px" }} /> <i>Check RID format</i></> 
-    } })
+    else
+      setErrors({
+        ...errors,
+        io: false,
+        [id]: {
+          error: true,
+          helperText: (
+            <>
+              <ErrorIcon style={{ fontSize: "20px" }} /> <i>Check RID format</i>
+            </>
+          ),
+        },
+      })
   }
 
   const disabled = !RIDfrom || errors["from"].error || errors.io
 
-  const accessValues = [ "AccessOpen","AccessFairUse","AccessMixed","AccessRestrictedByQuality", 
-    "AccessRestrictedByTbrc", "AccessRestrictedSealed", "AccessRestrictedTemporarily" ]
+  const accessValues = [
+    "AccessOpen",
+    "AccessFairUse",
+    "AccessMixed",
+    "AccessRestrictedByQuality",
+    "AccessRestrictedByTbrc",
+    "AccessRestrictedSealed",
+    "AccessRestrictedTemporarily",
+  ]
 
-  const [access, setAccess ] = useState(accessValues[0])
+  const [access, setAccess] = useState(accessValues[0])
 
-  const [ric, setRIC ] = useState("true")
+  const [ric, setRIC] = useState("true")
 
   const handleClick = useCallback(
     async (ev) => {
@@ -64,8 +82,17 @@ function ScanRequestContainer(props) {
 
       setSpinner(true)
 
+      let freshIdToken
+      try {
+        freshIdToken = await getFreshIdToken({ getAccessTokenSilently, getIdTokenClaims })
+      } catch (error) {
+        setErrors({ ...errors, io: error.message })
+        setSpinner(false)
+        return
+      }
+
       let info = "scanInfo"
-      if(isEtext) info = "etextInfo"
+      if (isEtext) info = "etextInfo"
       const info_lang = info + "_lang"
 
       await axios
@@ -74,18 +101,28 @@ function ScanRequestContainer(props) {
           responseType: "blob",
           timeout: 15000,
           baseURL: config.API_BASEURL,
-          url: "/"+(isEtext?"etext":"scan")+"request?IDPrefix=" + RIDprefix 
-          + (scanInfo ? "&"+info+"="+encodeURIComponent(scanInfo)+"&"+info_lang+"="+scanInfoLang : "")
-          + "&"+(isEtext?"e":"i")+"instance=" + entityQname
-          + (onlyNSync ? "&onlynonsync=true" : "")
-          + "&nbvols="+nbVol
-          + "&instance=bdr:"+(reproductionOf?reproductionOf:"MW"+RIDfrom.replace(/^(W|IE)/,""))
-          + "&ric="+ric
-          + "&access=bda:"+access
-          ,
+          url:
+            "/" +
+            (isEtext ? "etext" : "scan") +
+            "request?IDPrefix=" +
+            RIDprefix +
+            (scanInfo ? "&" + info + "=" + encodeURIComponent(scanInfo) + "&" + info_lang + "=" + scanInfoLang : "") +
+            "&" +
+            (isEtext ? "e" : "i") +
+            "instance=" +
+            entityQname +
+            (onlyNSync ? "&onlynonsync=true" : "") +
+            "&nbvols=" +
+            nbVol +
+            "&instance=bdr:" +
+            (reproductionOf ? reproductionOf : "MW" + RIDfrom.replace(/^(W|IE)/, "")) +
+            "&ric=" +
+            ric +
+            "&access=bda:" +
+            access,
           //url: "resource-nc/user/me", // to test file download
           headers: {
-            Authorization: `Bearer ${idToken}`,
+            Authorization: `Bearer ${freshIdToken}`,
             //Accept: "application/zip", // not sure we need this here?
           },
         })
@@ -96,7 +133,7 @@ function ScanRequestContainer(props) {
           const temp = window.URL.createObjectURL(new Blob([response.data]))
           const link = document.createElement("a")
           link.href = temp
-          let filename = (isEtext?"etext":"scan") + "-dirs-" + entityLname + ".zip"
+          let filename = (isEtext ? "etext" : "scan") + "-dirs-" + entityLname + ".zip"
           const header = response.headers["content-disposition"]
           if (header) {
             const parts = header!.split(";")
@@ -111,7 +148,7 @@ function ScanRequestContainer(props) {
           setErrors({ ...errors, io: false })
 
           try {
-            await fetch(config.LDSPDI_URL+"/clearcache", { method: "POST" })
+            await fetch(config.LDSPDI_URL + "/clearcache", { method: "POST" })
           } catch (e) {
             debug("error when cleaning cache:", e)
           }
@@ -134,14 +171,14 @@ function ScanRequestContainer(props) {
   return (
     <div>
       <div>
-        <h1>{isEtext?"Etext":"Scan"} Request</h1>
+        <h1>{isEtext ? "Etext" : "Scan"} Request</h1>
         <br />
-        <label className="propLabel">{isEtext?"Etext":"Image"} Instance</label>
+        <label className="propLabel">{isEtext ? "Etext" : "Image"} Instance</label>
         <TextField
           InputLabelProps={{ shrink: true }}
           style={{ width: "50%", marginBottom: "10px" }}
           value={RIDfrom}
-          placeholder={"RID of the "+(isEtext?"etext":"image")+" instance"}
+          placeholder={"RID of the " + (isEtext ? "etext" : "image") + " instance"}
           onChange={(ev) => {
             setRIDfrom(ev.target.value)
             checkFormat("from", ev.target.value)
@@ -161,7 +198,7 @@ function ScanRequestContainer(props) {
               />
             }
           />
-        </FormGroup>        
+        </FormGroup>
         <label className="propLabel">Total number of volumes</label>
         <TextField
           type="number"
@@ -184,9 +221,9 @@ function ScanRequestContainer(props) {
             checkFormat("repro", ev.target.value, "mw")
           }}
           {...errors["repro"]}
-        />        
-        <label className="propLabel">{isEtext?"Etext":"Scan"} info</label>
-        <div style={{ display:"flex", alignItems:"flex-end", marginBottom: "10px" }}>
+        />
+        <label className="propLabel">{isEtext ? "Etext" : "Scan"} info</label>
+        <div style={{ display: "flex", alignItems: "flex-end", marginBottom: "10px" }}>
           <TextField
             InputLabelProps={{ shrink: true }}
             style={{ width: "100%" }}
@@ -196,9 +233,13 @@ function ScanRequestContainer(props) {
               setScanInfo(ev.target.value)
             }}
           />
-          <LangSelect value={scanInfoLang} editable={true} onChange={(v) => {
+          <LangSelect
+            value={scanInfoLang}
+            editable={true}
+            onChange={(v) => {
               setScanInfoLang(v)
-          }}/>
+            }}
+          />
         </div>
         <label className="propLabel">Access</label>
         <TextField
@@ -207,8 +248,12 @@ function ScanRequestContainer(props) {
           value={access}
           style={{ width: "35%", marginBottom: "10px" }}
           onChange={(ev) => setAccess(ev.target.value)}
-          >
-          {accessValues.map(a => <MenuItem key={a} value={a}>{a}</MenuItem>)}
+        >
+          {accessValues.map((a) => (
+            <MenuItem key={a} value={a}>
+              {a}
+            </MenuItem>
+          ))}
         </TextField>
         <label className="propLabel">Restricted in China</label>
         <TextField
@@ -217,17 +262,21 @@ function ScanRequestContainer(props) {
           value={ric}
           style={{ width: "35%", marginBottom: "10px" }}
           onChange={(ev) => setRIC(ev.target.value)}
-          >
-          {["true", "false"].map(a => <MenuItem key={a} value={a}>{a}</MenuItem>)}
+        >
+          {["true", "false"].map((a) => (
+            <MenuItem key={a} value={a}>
+              {a}
+            </MenuItem>
+          ))}
         </TextField>
-        <br/>
-        <br/>
+        <br />
+        <br />
         <Button
           {...(disabled ? { disabled: true } : {})}
           className={"btn-rouge outlined " + (disabled ? "disabled" : "")}
           onClick={handleClick}
         >
-          {spinner ? <CircularProgress size="14px" color="white" /> : (isEtext?"etext":"scan")+" request"}
+          {spinner ? <CircularProgress size="14px" color="white" /> : (isEtext ? "etext" : "scan") + " request"}
         </Button>
         {errors.io != false && <p style={{ color: "red", fontStyle: "italic", fontWeight: 500 }}>{errors.io}</p>}
       </div>

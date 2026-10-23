@@ -57,7 +57,8 @@ export const labelQueryUrlFromEntityQname = (entityQname: string): string => {
   if (entityQname == "bdr:PTEST") return "/examples/ptest-assocLabels.ttl"
   // TODO: a little approximative... but should work for now
   return (
-    config.LDSPDI_URL.replace(/^https?:/,"")+"/query/graph/getAssociatedLabels?R_GR=bdg:" +
+    config.LDSPDI_URL.replace(/^https?:/, "") +
+    "/query/graph/getAssociatedLabels?R_GR=bdg:" +
     entityQname.substring(entityQname.indexOf(":") + 1) +
     "&format=ttl"
   )
@@ -83,6 +84,26 @@ export class ErrorWithCode extends Error {
   }
 }
 
+export const sessionExpiredCode = 401
+
+// getIdTokenClaims() only reads the auth0 cache: once the token is expired it returns undefined,
+// so force a refresh (via refresh token) first, and fail explicitly if session can't be renewed
+export const getFreshIdToken = async (auth0: {
+  getAccessTokenSilently: () => Promise<string>
+  getIdTokenClaims: () => Promise<{ __raw: string } | undefined>
+}): Promise<string> => {
+  try {
+    await auth0.getAccessTokenSilently()
+  } catch (e) {
+    debug("token refresh failed:", e)
+    throw new ErrorWithCode(i18n.t("error.session"), sessionExpiredCode)
+  }
+  const idToken = (await auth0.getIdTokenClaims())?.__raw
+  if (!idToken) throw new ErrorWithCode(i18n.t("error.session"), sessionExpiredCode)
+  localStorage.setItem("BLMPidToken", idToken)
+  return idToken
+}
+
 const acceptTtl = new Headers()
 acceptTtl.set("Accept", "text/turtle")
 
@@ -103,7 +124,7 @@ export const loadTtl = async (
     }
     const response = await fetch(url, { headers: idToken ? acceptTtlWithToken : acceptTtl })
     let etag = response.headers.get("etag")
-    etag = etag?.replace(/^W\//,"")
+    etag = etag?.replace(/^W\//, "")
 
     // eslint-disable-next-line no-magic-numbers
     if (allow404 && response.status == 404) {
@@ -141,6 +162,10 @@ export const putTtl = async (
   curl = {}
 ): Promise<string> => {
   return new Promise(async (resolve, reject) => {
+    if (!idToken || idToken === "undefined") {
+      reject(new ErrorWithCode(i18n.t("error.session"), sessionExpiredCode))
+      return
+    }
     const defaultRef = new rdf.NamedNode(rdf.Store.defaultGraphURI)
     rdf.serialize(defaultRef, s, undefined, "text/turtle", async function (err, str) {
       const headers = new Headers()
@@ -161,7 +186,7 @@ export const putTtl = async (
       //alert();
 
       let etag = response.headers.get("etag")
-      etag = etag?.replace(/^W\//,"")
+      etag = etag?.replace(/^W\//, "")
 
       // eslint-disable-next-line no-magic-numbers
       if (response.status == 403) {
@@ -195,7 +220,7 @@ export const putTtl = async (
       }
 
       try {
-        let clear = await fetch(config.LDSPDI_URL+"/clearcache", { method: "POST" })
+        let clear = await fetch(config.LDSPDI_URL + "/clearcache", { method: "POST" })
         if (url.match(/[/]bdr:((MW)|(W[^A]))[^/]+[/]focusgraph$/)) {
           clear = await fetch("https://iiif.bdrc.io/cache/clear", { method: "POST" })
           clear = await fetch("https://iiifpres.bdrc.io/clearcache", { method: "POST" })
