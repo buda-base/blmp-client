@@ -77,6 +77,9 @@ export const shMaxCount = ns.SH("maxCount") as rdf.NamedNode
 export const shMaxInclusive = ns.SH("maxInclusive") as rdf.NamedNode
 export const shMaxExclusive = ns.SH("maxExclusive") as rdf.NamedNode
 export const shDatatype = ns.SH("datatype") as rdf.NamedNode
+export const shNodeKind = ns.SH("nodeKind") as rdf.NamedNode
+export const shIRI = ns.SH("IRI") as rdf.NamedNode
+export const dashURIEditor = ns.DASH("URIEditor") as rdf.NamedNode
 export const dashSingleLine = ns.DASH("singleLine") as rdf.NamedNode
 export const shTargetClass = ns.SH("targetClass") as rdf.NamedNode
 export const shTargetObjectsOf = ns.SH("targetObjectsOf") as rdf.NamedNode
@@ -338,9 +341,19 @@ export class PropertyShape extends RDFResourceWithLabel {
     return this.graph.store.each(this.node, bdsCopyObjectsOfProperty, null) as Array<rdf.NamedNode>
   }
 
+  // IRI objects edited as URL strings (xsd:anyURI literals in the UI, IRIs in the data)
+  @Memoize()
+  public get isIRIAsURL(): boolean {
+    return (
+      this.getPropResValue(shNodeKind)?.value === shIRI.value &&
+      this.getPropResValue(dashEditor)?.value === dashURIEditor.value
+    )
+  }
+
   @Memoize()
   public get datatype(): rdf.NamedNode | null {
     const res = this.getPropResValue(shDatatype)
+    if (res === null && this.isIRIAsURL) return ns.XSD("anyURI") as rdf.NamedNode
     if (res === null && this.hasListAsObject) {
       const propNodes: Array<rdf.NamedNode | rdf.BlankNode> = this.graph.store.each(
         this.node,

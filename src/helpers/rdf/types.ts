@@ -79,6 +79,8 @@ const getRandomIntInclusive = (min: number, max: number): number => {
 export class EntityGraphValues {
   oldSubjectProps: Record<string, Record<string, Array<Value>>> = {}
   newSubjectProps: Record<string, Record<string, Array<Value>>> = {}
+  // paths whose literal values in the UI must be saved as IRIs
+  iriPaths: Set<string> = new Set()
   subjectUri = ""
   /* eslint-disable no-magic-numbers */
   idHash = Date.now() //getRandomIntInclusive(1000, 9999).toString()
@@ -143,6 +145,8 @@ export class EntityGraphValues {
             // do not add empty strings
             if (val.value == "") continue
             if (listMode) collection.append(val)
+            else if (this.iriPaths.has(pathString))
+              store.add(subject, property, new rdf.NamedNode(val.value.trim()), defaultGraphNode)
             else store.add(subject, property, val, defaultGraphNode)
           } else {
             //debug("saving:", val)
@@ -334,6 +338,11 @@ export class EntityGraph {
         if (p.hasListAsObject) {
           const fromRDFLitsList = s.getPropLitValuesFromList(p.path.directPathNode)
           fromRDFLits = fromRDFLitsList === null ? [] : fromRDFLitsList
+        } else if (p.isIRIAsURL) {
+          this.values.iriPaths.add(p.path.sparqlString)
+          fromRDFLits = s
+            .getPropResValues(p.path.directPathNode)
+            .map((iri: rdf.NamedNode) => new rdf.Literal(iri.value, null, p.datatype ?? undefined))
         } else {
           fromRDFLits = s.getPropLitValues(p.path.directPathNode)
         }
