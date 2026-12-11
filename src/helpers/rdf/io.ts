@@ -245,12 +245,23 @@ export const shapesMap: Record<string, NodeShape> = {}
 export let ontologyConst: EntityGraph | undefined = undefined
 export const ontologyUrl = "https://purl.bdrc.io/ontology/data/ttl"
 
+// ldspdi sheds anonymous load with 429, sending the user token gives editor requests priority
+export const fetchOntology = async (url: string, accept: string): Promise<Response> => {
+  const headers = new Headers()
+  headers.set("Accept", accept)
+  const idToken = localStorage.getItem("BLMPidToken")
+  if (idToken && idToken !== "undefined") headers.set("Authorization", "Bearer " + idToken)
+  const response = await fetch(url, { headers })
+  if (response.status != 200) throw new Error("cannot fetch " + url + " (" + response.status + ")")
+  return response
+}
+
 export async function loadOntology(): Promise<EntityGraph> {
   debug("loading ontology")
   if (ontologyConst) {
     return Promise.resolve(ontologyConst)
   }
-  const response = await fetch(ontologyUrl, { headers: acceptTtl })
+  const response = await fetchOntology(ontologyUrl, "text/turtle")
   let body = await response.text()
   if (body.startsWith("BASE")) {
     const firstlineidx: number = body.indexOf("\n")

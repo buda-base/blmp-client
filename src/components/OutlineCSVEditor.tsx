@@ -46,6 +46,7 @@ import {
 import { entitiesAtom, EditedEntityState, defaultEntityLabelAtom } from "../containers/EntitySelectorContainer"
 import config from "../config"
 import * as ns from "../helpers/rdf/ns"
+import { fetchOntology } from "../helpers/rdf/io"
 import { langs } from "../helpers/lang"
 import ResourceSelector from "../routes/entity/containers/ResourceSelector"
 
@@ -348,7 +349,7 @@ export default function OutlineCSVEditor(props) {
 
     const getOntology = async () => {
       try {
-        const obj = await (await fetch("https://purl.bdrc.io/ontology/data/json")).json()
+        const obj = await (await fetchOntology("https://purl.bdrc.io/ontology/data/json", "application/json")).json()
         const status = Object.keys(obj)
           .filter((v) => obj[v][ns.RDF("type").value]?.some((t) => t.value === ns.ADM("Status").value))
           .reduce((acc, s) => ({ ...acc, [s]: obj[s] }), {})
