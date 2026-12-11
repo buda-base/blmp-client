@@ -246,12 +246,13 @@ export let ontologyConst: EntityGraph | undefined = undefined
 export const ontologyUrl = "https://purl.bdrc.io/ontology/data/ttl"
 
 // ldspdi sheds anonymous load with 429, sending the user token gives editor requests priority
-export const fetchOntology = async (url: string, accept: string): Promise<Response> => {
-  const headers = new Headers()
-  headers.set("Accept", accept)
+export const authHeaders = (): Record<string, string> => {
   const idToken = localStorage.getItem("BLMPidToken")
-  if (idToken && idToken !== "undefined") headers.set("Authorization", "Bearer " + idToken)
-  const response = await fetch(url, { headers })
+  return idToken && idToken !== "undefined" ? { Authorization: "Bearer " + idToken } : {}
+}
+
+export const fetchOntology = async (url: string, accept: string): Promise<Response> => {
+  const response = await fetch(url, { headers: { Accept: accept, ...authHeaders() } })
   if (response.status != 200) throw new Error("cannot fetch " + url + " (" + response.status + ")")
   return response
 }
@@ -514,7 +515,7 @@ export function EntityFetcher(entityQname: string, shapeRef: RDFResourceWithLabe
           res = await loadTtl(fetchUrl, false, idToken, true)
           needsSaving = false
         }
-        loadLabels = await loadTtl(labelQueryUrl, true)
+        loadLabels = await loadTtl(labelQueryUrl, true, idToken)
       } catch (e) {
         // 3 - case when entity is not on server and user does not want to use local edits that already exist
         if (localRes) res = { store: localRes, etag }

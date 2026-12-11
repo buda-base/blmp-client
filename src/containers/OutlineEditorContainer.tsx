@@ -10,6 +10,7 @@ import CircularProgress from "@material-ui/core/CircularProgress"
 import InfiniteScroll from "react-infinite-scroll-component"
 import { lensPath, view, map, addIndex } from "ramda"
 import axios from "axios"
+import { authHeaders } from "../helpers/rdf/io"
 import { useRecoilState } from "recoil"
 import { useScrollDirection } from "react-use-scroll-direction"
 
@@ -82,7 +83,9 @@ function OutlineApp(props: any) {
   const getOutline = async (rid) => {
     if (already[rid]) return
     already[rid] = true
-    let data = await axios.get(`${config.TEMPLATES_BASE}query/graph/Outline_root?&R_RES=${rid}&format=jsonld`)
+    let data = await axios.get(`${config.TEMPLATES_BASE}query/graph/Outline_root?&R_RES=${rid}&format=jsonld`, {
+      headers: authHeaders(),
+    })
     if (data) {
       if (data.data) data = data.data
       if (data["@graph"]) data = data["@graph"]
@@ -95,7 +98,8 @@ function OutlineApp(props: any) {
     const getFirstVolume = async () => {
       if (instance && !volume) {
         const data = await axios.get(
-          `${config.TEMPLATES_BASE}query/graph/Outline_root_pervolume?I_VNUM=1&R_RES=${instance}&format=jsonld`
+          `${config.TEMPLATES_BASE}query/graph/Outline_root_pervolume?I_VNUM=1&R_RES=${instance}&format=jsonld`,
+          { headers: authHeaders() }
         )
         //debug("outline:",data)
         if (data.data) {
